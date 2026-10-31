@@ -3,6 +3,7 @@
   lib,
   stdenv,
   deno,
+  jq,
   runtimeShell,
   runCommandNoCC,
 }:
@@ -10,6 +11,7 @@
 {
   name,
   src,
+  lockFile,
   denoArgs ? [ ],
   denoDepsHash,
 }:
@@ -18,7 +20,7 @@ let
   deps = stdenv.mkDerivation {
     name = "${name}-deps";
     inherit src;
-    nativeBuildInputs = [ deno ];
+    nativeBuildInputs = [ deno jq ];
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
     outputHash = denoDepsHash;
@@ -29,7 +31,18 @@ let
     ];
 
     buildPhase = ''
-      deno install --vendor --entrypoint $src
+      cp ${lockFile} deno.lock
+      deno install --frozen --lock=deno.lock --vendor --entrypoint $src
+
+      jq -r '.jsr | keys[]' deno.lock | while read -r specifier; do
+        package="''${specifier%@*}"
+        version="''${specifier##*@}"
+        scope="''${package%/*}"
+        jq -n --arg scope "''${scope#@}" --arg name "''${package##*/}" \
+          --arg version "$version" \
+          '{scope: $scope, name: $name, latest: $version, versions: {($version): {}}}' \
+          > "vendor/jsr.io/$package/meta.json"
+      done
     '';
 
     installPhase = ''
@@ -54,11 +67,12 @@ runCommandNoCC name
     fullpath="${src}"
     filename="''${fullpath##*/}"
     cp "${src}" $out/lib/$filename
+    cp ${lockFile} $out/lib/deno.lock
 
     cat > $out/bin/${name} << EOF
     #!${runtimeShell}
     cd $out/lib
-    exec ${deno}/bin/deno run --vendor=true ${extraArgs} $filename "\$@"
+    exec ${deno}/bin/deno run --cached-only --frozen --lock=deno.lock --vendor=true ${extraArgs} $filename "\$@"
     EOF
 
     chmod +x $out/bin/${name}
