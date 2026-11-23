@@ -58,6 +58,47 @@ in
       expectedErrorRegex = "fatal_collision|Fatal collisions found|Cannot continue: file at";
     };
 
+    # A symlink that already points at the entry's source is what activation
+    # would create, so it is adopted instead of treated as a collision.
+    test-recursive-stash-adopts-matching-symlink = mkActivationTest {
+      name = "recursive-stash-adopts-matching-symlink";
+
+      oldManifest = null;
+
+      homeFiles = {
+        "dotfiles/config-app/settings.toml".content = "foo = 1";
+      };
+
+      newGen = {
+        stashes.myStash.path = "dotfiles";
+        files."config/app" = {
+          source = {
+            static = false;
+            stash = "myStash";
+            path = "/config-app";
+          };
+          recursive = true;
+        };
+      };
+
+      preActivation = ''
+        mkdir -p "$HOME/config/app"
+        ln -s "$HOME/dotfiles/config-app/settings.toml" "$HOME/config/app/settings.toml"
+      '';
+
+      postActivation = ''
+        target="$HOME/config/app/settings.toml"
+        if [ "$(readlink "$target")" != "$HOME/dotfiles/config-app/settings.toml" ]; then
+          echo "Expected $target to still point at the stash source, got $(readlink "$target")"
+          exit 1
+        fi
+        if [ -e "$target.stash.bak" ]; then
+          echo "Did not expect a backup of a matching symlink"
+          exit 1
+        fi
+      '';
+    };
+
     test-backup-on-regular-file = mkActivationTest {
       name = "backup-regular-file";
 

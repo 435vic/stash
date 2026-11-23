@@ -670,9 +670,20 @@ async function planLeafTransition(
       return steps;
     }
 
+    if (fs.isSymlink) {
+      const [realPath, realSource] = await Promise.all([
+        Deno.realPath(fullTargetPath).catch(() => null),
+        Deno.realPath(entry.source).catch(() => null),
+      ]);
+      if (realPath !== null && realPath === realSource) {
+        // Already the link we would create; adopt it as is.
+        return steps;
+      }
+    }
+
     if (!entry.forced) {
       if (fs.isSymlink) {
-        // Non-forced and a symlink already exists at a leaf → fatal collision.
+        // Non-forced and a different symlink already exists at a leaf → fatal collision.
         steps.push({
           type: "error",
           error: {
