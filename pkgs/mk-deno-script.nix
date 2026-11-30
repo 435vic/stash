@@ -5,7 +5,7 @@
   deno,
   jq,
   runtimeShell,
-  runCommandNoCC,
+  runCommand,
 }:
 
 {
@@ -52,7 +52,7 @@ let
 
   extraArgs = lib.concatStringsSep " " denoArgs;
 in
-runCommandNoCC name
+runCommand name
   {
     passthru = {
       inherit deps;

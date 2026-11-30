@@ -490,7 +490,7 @@ in
     staticFileDerivation = mkIf (staticFiles != { }) (
       pkgs.runCommandLocal "stash-files"
         {
-          nativeBuildInputs = [ pkgs.xorg.lndir ];
+          nativeBuildInputs = [ pkgs.lndir ];
         }
         (
           ''
